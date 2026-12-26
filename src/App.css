@@ -28,6 +28,20 @@ body {
   overflow: hidden;
 }
 
+/* Phones: the editor supplies its own viewport-sized layout. */
+@media (max-width: 767px) {
+  html,
+  body {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  #root {
+    height: 100dvh;
+    min-height: 0;
+  }
+}
+
 button,
 input,
 select {

@@ -22,6 +22,10 @@ type DesignCanvasProps = {
   backgroundFill?: CanvasBackgroundFill;
   projectName: string;
   zoom: number;
+  /** Screen-space pan offset in pixels. Desktop keeps this at zero. */
+  pan?: { x: number; y: number };
+  onPanChange?: (pan: { x: number; y: number }) => void;
+  onZoomChange?: (zoom: number) => void;
   textLayers: DesignTextLayer[];
   elementLayers: DesignElementLayer[];
   /** Layer ids in document order, from back to front. */
@@ -585,6 +589,9 @@ export default function DesignCanvas({
   backgroundFill,
   projectName,
   zoom,
+  pan = { x: 0, y: 0 },
+  onPanChange,
+  onZoomChange,
   textLayers,
   elementLayers,
   layerOrder,
@@ -631,6 +638,13 @@ export default function DesignCanvas({
   const lineEndpointRef = useRef<LineEndpointOperation | null>(null);
   const marqueePointerRef = useRef<MarqueeOperation | null>(null);
   const drawPointerRef = useRef<DrawOperation | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const gestureRef = useRef<{
+    startDistance: number;
+    startZoom: number;
+    worldPoint: { x: number; y: number };
+    viewportCenter: { x: number; y: number };
+  } | null>(null);
   const [drawingPreviewPath, setDrawingPreviewPath] = useState("");
   const lastClickRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const [canvasError, setCanvasError] = useState("");
@@ -1546,10 +1560,83 @@ export default function DesignCanvas({
     }
   };
 
+  // Two-finger pinch zoom and pan. Capture-phase handlers run before layer
+  // handlers so a second finger can cancel an element drag and become a gesture.
+  const handleCanvasPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointersRef.current.size < 2 || !onPanChange || !onZoomChange) return;
+    const points = [...activePointersRef.current.values()];
+    const first = points[0];
+    const second = points[1];
+    if (!first || !second) return;
+    const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+    const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewportCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const currentPan = pan ?? { x: 0, y: 0 };
+    const startZoom = Math.max(0.01, zoom);
+    const hadActiveOperation = Boolean(pointerRef.current || elementPointerRef.current);
+    pointerRef.current = null;
+    elementPointerRef.current = null;
+    lineEndpointRef.current = null;
+    marqueePointerRef.current = null;
+    drawPointerRef.current = null;
+    setMarquee(null);
+    setDrawingPreviewPath("");
+    setSmartGuides([]);
+    if (hadActiveOperation) onHistoryTransactionEnd();
+    gestureRef.current = {
+      startDistance: distance,
+      startZoom,
+      worldPoint: {
+        x: (center.x - viewportCenter.x - currentPan.x) / startZoom,
+        y: (center.y - viewportCenter.y - currentPan.y) / startZoom,
+      },
+      viewportCenter,
+    };
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const handleCanvasPointerMoveCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!activePointersRef.current.has(event.pointerId)) return;
+    activePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const gesture = gestureRef.current;
+    if (!gesture || !onPanChange || !onZoomChange) return;
+    const points = [...activePointersRef.current.values()];
+    const first = points[0];
+    const second = points[1];
+    if (!first || !second) return;
+    const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+    const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+    const nextZoom = Math.min(2.5, Math.max(0.1, Number((gesture.startZoom * (distance / gesture.startDistance)).toFixed(2))));
+    onZoomChange(nextZoom);
+    onPanChange({
+      x: center.x - gesture.viewportCenter.x - gesture.worldPoint.x * nextZoom,
+      y: center.y - gesture.viewportCenter.y - gesture.worldPoint.y * nextZoom,
+    });
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const handleCanvasPointerEndCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(event.pointerId);
+    if (gestureRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (activePointersRef.current.size < 2) gestureRef.current = null;
+    }
+  };
+
   return (
     <div
       className="dse-canvas-viewport"
       tabIndex={0}
+      onPointerDownCapture={handleCanvasPointerDownCapture}
+      onPointerMoveCapture={handleCanvasPointerMoveCapture}
+      onPointerUpCapture={handleCanvasPointerEndCapture}
+      onPointerCancelCapture={handleCanvasPointerEndCapture}
       onPointerDown={startMarqueeSelection}
       onPointerMove={updateMarqueeSelection}
       onPointerUp={finishMarqueeSelection}
@@ -1564,7 +1651,7 @@ export default function DesignCanvas({
           width: `${width}px`,
           height: `${height}px`,
           background: canvasBackgroundCss,
-          transform: `translate(-50%, -50%) scale(${zoom})`,
+          transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
         }}
         aria-label={`Design artboard ${width} by ${height} pixels`}
       >

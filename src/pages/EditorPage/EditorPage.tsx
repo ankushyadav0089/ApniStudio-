@@ -57,6 +57,8 @@ import {
   Download,
   FlipHorizontal,
   FlipVertical,
+  Move,
+  MoreHorizontal,
 } from "lucide-react";
 import { projectsApi, type StudioProject } from "../../services/projectsApi";
 import { mediaApi, type StudioMediaAsset } from "../../services/mediaApi";
@@ -169,7 +171,22 @@ function cloneDesignDocument(document: DesignDocument): DesignDocument {
   return JSON.parse(JSON.stringify(document)) as DesignDocument;
 }
 
+function useIsMobileEditor() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  return isMobile;
+}
+
 export default function EditorPage({ projectId, onBack }: EditorPageProps) {
+  const isMobileEditor = useIsMobileEditor();
   const [project, setProject] = useState<StudioProject | null>(null);
   const [documentState, setDocumentState] = useState<DesignDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -180,10 +197,12 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   const [exportScale, setExportScale] = useState<ExportScale>(1);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("loading");
   const [zoom, setZoom] = useState(0.5);
+  const [canvasPan, setCanvasPan] = useState({ x: 0, y: 0 });
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [savedRevision, setSavedRevision] = useState(0);
   const [showCanvasInfo, setShowCanvasInfo] = useState(true);
-  const [activePanel, setActivePanel] = useState<EditorPanel>("text");
+  const [activePanel, setActivePanel] = useState<EditorPanel>(() => (isMobileEditor ? null : "text"));
   const [spacingOpen, setSpacingOpen] = useState(false);
   const [fontSearch, setFontSearch] = useState("");
   const [fontCategory, setFontCategory] = useState<FontFilter>("All");
@@ -201,6 +220,7 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   const [mediaMessage, setMediaMessage] = useState("");
   const [mediaSearch, setMediaSearch] = useState("");
   const mediaUploadInputRef = useRef<HTMLInputElement>(null);
+  const replaceImageTargetRef = useRef<string | null>(null);
   const [activeFontFamily, setActiveFontFamily] = useState("Poppins");
   const [favoriteFonts, setFavoriteFonts] = useState<string[]>(() => {
     try { return JSON.parse(window.localStorage.getItem("ams-font-favorites") || "[]") as string[]; }
@@ -962,6 +982,22 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
       try {
         const asset = await mediaApi.uploadImage(file, setMediaUploadProgress);
         setMediaAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
+        if (replaceImageTargetRef.current) {
+          const targetId = replaceImageTargetRef.current;
+          replaceImageTargetRef.current = null;
+          commitDocumentChange((current) => ({
+            ...current,
+            layers: current.layers.map((layer) => layer.id === targetId
+              ? {
+                  ...layer,
+                  imageUrl: asset.url,
+                  mediaId: asset.id,
+                  label: asset.originalFilename,
+                  name: asset.originalFilename.replace(/\.[^.]+$/, "") || "Image",
+                }
+              : layer),
+          }));
+        }
         uploadedCount += 1;
       } catch (uploadError) {
         failures.push(`${file.name}: ${uploadError instanceof Error ? uploadError.message : "Upload failed"}`);
@@ -1744,10 +1780,12 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   const fitZoom = useCallback(() => {
     const viewport = stageRef.current;
     if (!viewport || !project) return;
-    const availableWidth = Math.max(100, viewport.clientWidth - 112);
-    const availableHeight = Math.max(100, viewport.clientHeight - 112);
+    const padding = isMobileEditor ? 32 : 112;
+    const availableWidth = Math.max(100, viewport.clientWidth - padding);
+    const availableHeight = Math.max(100, viewport.clientHeight - padding);
+    setCanvasPan({ x: 0, y: 0 });
     setZoom(clampZoom(Math.min(availableWidth / project.width, availableHeight / project.height, 1)));
-  }, [project]);
+  }, [project, isMobileEditor]);
 
   useEffect(() => {
     if (!project || project.projectType !== "design") return;
@@ -1869,7 +1907,24 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   }
 
   return (
-    <main className="dse-editor-page" data-theme={theme}>
+    <main className={`dse-editor-page${isMobileEditor ? " is-mobile-editor" : ""}`} data-theme={theme}>
+      {isMobileEditor && (
+        <header className="dse-mobile-topbar">
+          <button type="button" className="dse-mobile-topbar-btn dse-mobile-back" onClick={onBack} aria-label="Back to workspace"><ArrowLeft size={19} /></button>
+          <div className="dse-mobile-project">
+            <strong>{project.name}</strong>
+            <span className={`dse-mobile-save${saveStatus === "error" ? " is-error" : ""}`}><i />{saveLabel}</span>
+          </div>
+          <div className="dse-mobile-topbar-actions">
+            <button type="button" className="dse-mobile-topbar-btn" onClick={undoDocumentChange} disabled={!historyState.canUndo} aria-label="Undo" title="Undo"><Undo2 size={18} /></button>
+            <button type="button" className="dse-mobile-topbar-btn" onClick={redoDocumentChange} disabled={!historyState.canRedo} aria-label="Redo" title="Redo"><Redo2 size={18} /></button>
+            <button type="button" className="dse-mobile-topbar-btn dse-mobile-export-btn" onClick={() => void downloadDesignPng()} disabled={exportingPng || !documentState} aria-label={`Export ${exportFormat.toUpperCase()}`} title={`Export ${exportFormat.toUpperCase()}`}><Download size={17} /><span>{exportingPng ? "…" : "Export"}</span></button>
+            <button type="button" className={`dse-mobile-topbar-btn${mobileMoreOpen ? " is-active" : ""}`} onClick={() => setMobileMoreOpen((value) => !value)} aria-label="More options" aria-expanded={mobileMoreOpen}><MoreHorizontal size={19} /></button>
+          </div>
+        </header>
+      )}
+      {isMobileEditor && exportMessage && <div className="dse-mobile-export-toast" role="status" aria-live="polite">{exportMessage}</div>}
+      {!isMobileEditor && (
       <header className="dse-topbar">
         <div className="dse-topbar-left">
           <button type="button" className="dse-back-button" onClick={onBack} aria-label="Back to workspace"><ArrowLeft size={17} /></button>
@@ -1910,7 +1965,9 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
           <button type="button" className="dse-export-button" onClick={() => void downloadDesignPng()} disabled={exportingPng || !documentState} title={`Download the artboard as ${exportFormat.toUpperCase()} at ${exportScale}x resolution`}><Download size={15} /> {exportingPng ? "Exporting…" : `Download ${exportFormat.toUpperCase()}`}</button>
         </div>
       </header>
+      )}
 
+      {!isMobileEditor && (<>
       {drawingTool === "line" && (
         <div className="dse-context-toolbar-wrap">
           <div className="dse-context-toolbar dse-element-context-toolbar dse-line-draw-toolbar" role="toolbar" aria-label="New line settings">
@@ -2086,6 +2143,95 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
             <button type="button" onClick={() => setCropMode(false)}>Cancel</button>
             <button type="button" className="is-primary" onClick={applyCrop}>Apply crop</button>
           </div>
+        </div>
+      )}
+      </>)}
+
+      {isMobileEditor && (
+        <div className="dse-mobile-context-stack">
+          {cropMode && selectedElementLayer?.visual === "image" && (
+            <div className="dse-mobile-context-toolbar dse-mobile-crop-toolbar" role="group" aria-label="Crop image">
+              <strong className="dse-mobile-context-title">Crop</strong>
+              {(["top", "right", "bottom", "left"] as const).map((side) => (
+                <label key={side} className="dse-mobile-slider-field">
+                  <span>{side} {Math.round(cropDraft[side] * 100)}%</span>
+                  <input type="range" min="0" max="40" step="1" value={Math.round(cropDraft[side] * 100)} onChange={(event) => setCropDraft((current) => ({ ...current, [side]: Number(event.target.value) / 100 }))} />
+                </label>
+              ))}
+              <button type="button" onClick={() => setCropDraft({ top: 0, right: 0, bottom: 0, left: 0 })}>Reset</button>
+              <button type="button" onClick={() => setCropMode(false)}>Cancel</button>
+              <button type="button" className="is-primary" onClick={applyCrop}>Apply crop</button>
+            </div>
+          )}
+
+          {!cropMode && drawingTool === "line" && (
+            <div className="dse-mobile-context-toolbar" role="toolbar" aria-label="New line settings">
+              <strong className="dse-mobile-context-title">New line</strong>
+              <label className="dse-mobile-color-field" title="Line color"><input type="color" value={drawingColor} onChange={(event) => setDrawingColor(event.target.value)} aria-label="New line color" /></label>
+              <label className="dse-mobile-slider-field"><span>Weight {drawingSize}px</span><input type="range" min="1" max="36" step="1" value={drawingSize} onChange={(event) => setDrawingSize(Number(event.target.value))} aria-label="New line weight" /></label>
+            </div>
+          )}
+
+          {!cropMode && drawingTool === "select" && selectedTextLayer && (
+            <div className="dse-mobile-context-toolbar" role="toolbar" aria-label="Text editing toolbar">
+              <select className="dse-mobile-font-select" value={selectedTextLayer.fontFamily} onChange={(event) => applyFontFamily(event.target.value)} aria-label="Font family">
+                {!FONT_LIBRARY.some((font) => font.family === selectedTextLayer.fontFamily) && <option value={selectedTextLayer.fontFamily}>{selectedTextLayer.fontFamily}</option>}
+                {FONT_LIBRARY.map((font) => <option key={font.family} value={font.family}>{font.family}</option>)}
+                {uploadedFonts.map((font) => <option key={font.id} value={font.family}>{font.family} · My Font</option>)}
+              </select>
+              <div className="dse-mobile-size-stepper">
+                <button type="button" onClick={() => updateTextLayer(selectedTextLayer.id, { fontSize: Math.max(8, selectedTextLayer.fontSize - 2) })} aria-label="Decrease font size"><Minus size={14} /></button>
+                <input type="number" min={8} max={700} value={selectedTextLayer.fontSize} onChange={(event) => updateTextLayer(selectedTextLayer.id, { fontSize: Math.max(8, Math.min(700, Number(event.target.value) || 8)) })} aria-label="Font size" />
+                <button type="button" onClick={() => updateTextLayer(selectedTextLayer.id, { fontSize: Math.min(700, selectedTextLayer.fontSize + 2) })} aria-label="Increase font size">+</button>
+              </div>
+              <label className="dse-mobile-color-field" title="Text color"><input type="color" value={selectedTextLayer.color} onChange={(event) => updateTextLayer(selectedTextLayer.id, { color: event.target.value, fillMode: "solid" })} aria-label="Text color" /></label>
+              <button type="button" className={selectedTextLayer.fontWeight >= 700 ? "is-active" : ""} onClick={() => updateTextLayer(selectedTextLayer.id, { fontWeight: selectedTextLayer.fontWeight >= 700 ? 400 : 700 })} aria-label="Bold"><Bold size={16} /></button>
+              <button type="button" className={selectedTextLayer.fontStyle === "italic" ? "is-active" : ""} onClick={() => updateTextLayer(selectedTextLayer.id, { fontStyle: selectedTextLayer.fontStyle === "italic" ? "normal" : "italic" })} aria-label="Italic"><Italic size={16} /></button>
+              <button type="button" className={selectedTextLayer.textAlign === "left" ? "is-active" : ""} onClick={() => updateTextLayer(selectedTextLayer.id, { textAlign: "left" })} aria-label="Align left"><AlignLeft size={16} /></button>
+              <button type="button" className={selectedTextLayer.textAlign === "center" ? "is-active" : ""} onClick={() => updateTextLayer(selectedTextLayer.id, { textAlign: "center" })} aria-label="Align center"><AlignCenter size={16} /></button>
+              <button type="button" className={selectedTextLayer.textAlign === "right" ? "is-active" : ""} onClick={() => updateTextLayer(selectedTextLayer.id, { textAlign: "right" })} aria-label="Align right"><AlignRight size={16} /></button>
+              <button type="button" className={spacingOpen ? "is-active" : ""} onClick={() => setSpacingOpen((value) => !value)} aria-label="Spacing"><ArrowLeftRight size={16} /><span>Spacing</span></button>
+              <button type="button" className={activePanel === "effects" ? "is-active" : ""} onClick={() => togglePanel("effects")}><span>Effects</span></button>
+              <button type="button" className={activePanel === "position" ? "is-active" : ""} onClick={() => togglePanel("position")}><Move size={15} /><span>Position</span></button>
+              <button type="button" onClick={() => duplicateTextLayerById(selectedTextLayer.id)} aria-label="Duplicate text"><Copy size={16} /></button>
+              <button type="button" className="is-danger" onClick={removeSelectedLayer} aria-label="Delete text"><Trash2 size={16} /></button>
+            </div>
+          )}
+
+          {!cropMode && drawingTool === "select" && selectedTextLayer && spacingOpen && (
+            <div className="dse-mobile-context-toolbar dse-mobile-spacing-row" role="group" aria-label="Text spacing">
+              <label className="dse-mobile-slider-field"><span>Line height</span><input type="range" min="0.8" max="2.4" step="0.05" value={selectedTextLayer.lineHeight ?? 1.16} onChange={(event) => updateTextLayer(selectedTextLayer.id, { lineHeight: Number(event.target.value) })} /></label>
+              <label className="dse-mobile-slider-field"><span>Letter spacing</span><input type="range" min="-4" max="24" step="1" value={selectedTextLayer.letterSpacing ?? 0} onChange={(event) => updateTextLayer(selectedTextLayer.id, { letterSpacing: Number(event.target.value) })} /></label>
+            </div>
+          )}
+
+          {!cropMode && drawingTool === "select" && selectedElementLayer && (
+            <div className="dse-mobile-context-toolbar" role="toolbar" aria-label="Element editing toolbar">
+              {selectedElementLayer.visual === "image" ? (
+                <>
+                  <button type="button" onClick={() => { replaceImageTargetRef.current = selectedElementLayer.id; mediaUploadInputRef.current?.click(); }} disabled={mediaUploading}><Upload size={16} /><span>Replace</span></button>
+                  <button type="button" onClick={() => setCropMode(true)}><Crop size={16} /><span>Crop</span></button>
+                  <button type="button" onClick={() => toggleSelectedLayerFlip("x")} aria-label="Flip horizontal"><FlipHorizontal size={16} /></button>
+                  <button type="button" onClick={() => toggleSelectedLayerFlip("y")} aria-label="Flip vertical"><FlipVertical size={16} /></button>
+                  <button type="button" onClick={() => updateElementLayer(selectedElementLayer.id, { rotation: ((selectedElementLayer.rotation ?? 0) + 15) % 360 })}><RotateCw size={16} /><span>Rotate</span></button>
+                  <label className="dse-mobile-slider-field"><span>Opacity</span><input type="range" min="0.1" max="1" step="0.05" value={selectedElementLayer.opacity} onChange={(event) => updateElementLayer(selectedElementLayer.id, { opacity: Number(event.target.value) })} /></label>
+                  <button type="button" className={activePanel === "position" ? "is-active" : ""} onClick={() => togglePanel("position")}><Move size={16} /><span>Position</span></button>
+                  <button type="button" className="is-danger" onClick={removeSelectedLayer} aria-label="Delete image"><Trash2 size={16} /></button>
+                </>
+              ) : (
+                <>
+                  <label className="dse-mobile-color-field" title="Fill color"><input type="color" value={selectedElementLayer.fill} onChange={(event) => updateSelectedSolidFill(event.target.value)} aria-label="Fill color" /></label>
+                  <label className="dse-mobile-color-field" title="Border color"><input type="color" value={selectedElementLayer.stroke || "#000000"} onChange={(event) => updateElementLayer(selectedElementLayer.id, { stroke: event.target.value })} aria-label="Border color" /></label>
+                  <label className="dse-mobile-slider-field"><span>Radius</span><input type="range" min="0" max="120" step="1" value={selectedElementLayer.cornerRadius ?? 0} onChange={(event) => updateElementLayer(selectedElementLayer.id, { cornerRadius: Number(event.target.value) })} /></label>
+                  <label className="dse-mobile-slider-field"><span>Opacity</span><input type="range" min="0.1" max="1" step="0.05" value={selectedElementLayer.opacity} onChange={(event) => updateElementLayer(selectedElementLayer.id, { opacity: Number(event.target.value) })} /></label>
+                  <button type="button" onClick={() => updateElementLayer(selectedElementLayer.id, { rotation: ((selectedElementLayer.rotation ?? 0) + 15) % 360 })}><RotateCw size={16} /><span>Rotate</span></button>
+                  <button type="button" className={activePanel === "position" ? "is-active" : ""} onClick={() => togglePanel("position")}><Move size={16} /><span>Position</span></button>
+                  <button type="button" onClick={() => duplicateElementLayerById(selectedElementLayer.id)} aria-label="Duplicate element"><Copy size={16} /></button>
+                  <button type="button" className="is-danger" onClick={removeSelectedLayer} aria-label="Delete element"><Trash2 size={16} /></button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -2654,13 +2800,65 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
         <section className="dse-center-panel">
           <div className="dse-canvas-toolbar"><div><span className="dse-canvas-kicker">ARTBOARD</span><strong>{project.width} × {project.height} px</strong></div><div className="dse-zoom-controls"><button type="button" onClick={() => setZoom((current) => clampZoom(current - 0.1))} aria-label="Zoom out"><ZoomOut size={16} /></button><span>{Math.round(zoom * 100)}%</span><button type="button" onClick={() => setZoom((current) => clampZoom(current + 0.1))} aria-label="Zoom in"><ZoomIn size={16} /></button><button type="button" onClick={fitZoom} title="Fit canvas"><Maximize2 size={15} /></button></div></div>
           <div className="dse-stage" ref={stageRef}>
-            <DesignCanvas width={project.width} height={project.height} backgroundColor={document.canvas.background} backgroundFill={document.canvas.backgroundFill} zoom={zoom} textLayers={textLayers.filter((layer) => layer.visible !== false)} elementLayers={elementLayers.filter((layer) => layer.visible !== false)} layerOrder={document.layers.map((layer) => String(layer.id))} selectedLayerId={selectedLayerId} selectedLayerIds={selectedLayerIds} onSelectLayer={selectLayer} onSelectLayers={selectLayers} onToggleLayerSelection={toggleLayerSelection} onMoveLayers={moveSelectedLayersBy} onDeleteLayers={deleteSelectedLayers} onDuplicateLayers={duplicateSelectedLayers} onToggleLockLayers={toggleSelectedLayersLock} onGroupLayers={groupSelectedLayers} onUngroupLayers={ungroupSelectedLayers} onHistoryTransactionStart={beginHistoryTransaction} onHistoryTransactionEnd={endHistoryTransaction} onMoveLayer={moveTextLayer} onResizeLayer={resizeTextLayer} onRotateLayer={rotateTextLayer} onUpdateText={(id, text) => updateTextLayer(id, { text })} onClearSelection={() => { setSelectedLayerId(null); setSelectedLayerIds([]); }} onDuplicateLayer={duplicateTextLayerById} onDeleteLayer={removeTextLayerById} onToggleLockLayer={toggleTextLayerLockById} onMoveElement={moveElementLayer} onResizeElement={resizeElementLayer} onRotateElement={rotateElementLayer} onDuplicateElement={duplicateElementLayerById} onDeleteElement={removeTextLayerById} onToggleLockElement={toggleElementLayerLockById} eraserMode={eraserMode} eraserBrushSize={eraserBrushSize} drawingTool={drawingTool} drawingColor={drawingColor} drawingSize={drawingSize} onAddDrawing={addDrawingLayer} onUpdateElement={updateElementLayer} onUpdateEraserStrokes={(id, strokes) => updateElementLayer(id, { eraserStrokes: strokes })} projectName={project.name} onDropTextPreset={(preset, x, y) => addTextLayer(preset, { x, y })} onDropElement={(asset, x, y) => addElementFromAsset(asset, { x, y })} />
+            <DesignCanvas width={project.width} height={project.height} backgroundColor={document.canvas.background} backgroundFill={document.canvas.backgroundFill} zoom={zoom} pan={canvasPan} onPanChange={setCanvasPan} onZoomChange={(nextZoom) => setZoom(clampZoom(nextZoom))} textLayers={textLayers.filter((layer) => layer.visible !== false)} elementLayers={elementLayers.filter((layer) => layer.visible !== false)} layerOrder={document.layers.map((layer) => String(layer.id))} selectedLayerId={selectedLayerId} selectedLayerIds={selectedLayerIds} onSelectLayer={selectLayer} onSelectLayers={selectLayers} onToggleLayerSelection={toggleLayerSelection} onMoveLayers={moveSelectedLayersBy} onDeleteLayers={deleteSelectedLayers} onDuplicateLayers={duplicateSelectedLayers} onToggleLockLayers={toggleSelectedLayersLock} onGroupLayers={groupSelectedLayers} onUngroupLayers={ungroupSelectedLayers} onHistoryTransactionStart={beginHistoryTransaction} onHistoryTransactionEnd={endHistoryTransaction} onMoveLayer={moveTextLayer} onResizeLayer={resizeTextLayer} onRotateLayer={rotateTextLayer} onUpdateText={(id, text) => updateTextLayer(id, { text })} onClearSelection={() => { setSelectedLayerId(null); setSelectedLayerIds([]); }} onDuplicateLayer={duplicateTextLayerById} onDeleteLayer={removeTextLayerById} onToggleLockLayer={toggleTextLayerLockById} onMoveElement={moveElementLayer} onResizeElement={resizeElementLayer} onRotateElement={rotateElementLayer} onDuplicateElement={duplicateElementLayerById} onDeleteElement={removeTextLayerById} onToggleLockElement={toggleElementLayerLockById} eraserMode={eraserMode} eraserBrushSize={eraserBrushSize} drawingTool={drawingTool} drawingColor={drawingColor} drawingSize={drawingSize} onAddDrawing={addDrawingLayer} onUpdateElement={updateElementLayer} onUpdateEraserStrokes={(id, strokes) => updateElementLayer(id, { eraserStrokes: strokes })} projectName={project.name} onDropTextPreset={(preset, x, y) => addTextLayer(preset, { x, y })} onDropElement={(asset, x, y) => addElementFromAsset(asset, { x, y })} />
+            {isMobileEditor && (
+              <div className="dse-mobile-zoom-controls" role="group" aria-label="Canvas zoom">
+                <button type="button" onClick={() => setZoom((current) => clampZoom(current - 0.1))} aria-label="Zoom out"><ZoomOut size={16} /></button>
+                <span>{Math.round(zoom * 100)}%</span>
+                <button type="button" onClick={() => setZoom((current) => clampZoom(current + 0.1))} aria-label="Zoom in"><ZoomIn size={16} /></button>
+                <button type="button" onClick={fitZoom} aria-label="Fit canvas" title="Fit canvas"><Maximize2 size={15} /></button>
+              </div>
+            )}
             {showCanvasInfo && document.layers.length === 0 && <div className="dse-stage-hint">Drag text or an element from the sidebar onto this artboard, or select an item to add it.</div>}
             <button type="button" className="dse-stage-info-toggle" onClick={() => setShowCanvasInfo((value) => !value)}>{showCanvasInfo ? "Hide hint" : "Show hint"}</button>
           </div>
           <footer className="dse-statusbar"><span><i /> Canvas ready</span><span>{textLayers.length + elementLayers.length} layer{textLayers.length + elementLayers.length === 1 ? "" : "s"}</span><span>{project.aspectRatio} ratio</span></footer>
         </section>
       </div>
+
+      {isMobileEditor && (
+        <>
+          <nav className="dse-mobile-bottom-toolbar" aria-label="Editing tools">
+            <button type="button" className={activePanel === "canvas" ? "is-active" : ""} onClick={() => togglePanel("canvas")}><Grid2X2 size={20} /><span>Design</span></button>
+            <button type="button" className={activePanel === "elements" ? "is-active" : ""} onClick={() => togglePanel("elements")}><Sparkles size={20} /><span>Elements</span></button>
+            <button type="button" className={activePanel === "text" ? "is-active" : ""} onClick={() => togglePanel("text")}><Type size={20} /><span>Text</span></button>
+            <button type="button" className={activePanel === "uploads" ? "is-active" : ""} onClick={() => togglePanel("uploads")}><Upload size={20} /><span>Uploads</span></button>
+            <button type="button" onClick={() => setActivePanel("uploads")}><ImageIcon size={20} /><span>Images</span></button>
+            <button type="button" className={activePanel === "position" ? "is-active" : ""} onClick={() => togglePanel("position")}><Move size={20} /><span>Position</span></button>
+            <button type="button" className={activePanel === "layers" ? "is-active" : ""} onClick={() => togglePanel("layers")}><Layers3 size={20} /><span>Layers</span></button>
+          </nav>
+
+          {mobileMoreOpen && (
+            <div className="dse-mobile-more-layer">
+              <button type="button" className="dse-mobile-more-scrim" aria-label="Close more options" onClick={() => setMobileMoreOpen(false)} />
+              <section className="dse-mobile-more-panel" aria-label="More options">
+                <div className="dse-mobile-more-heading"><strong>More options</strong><button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Close more options">×</button></div>
+                <button type="button" onClick={() => { void saveDocument(true); setMobileMoreOpen(false); }} disabled={saveStatus === "saving" || !documentState}><Save size={16} /> Save project</button>
+                <button type="button" onClick={() => { setTheme((current) => current === "light" ? "dark" : "light"); setMobileMoreOpen(false); }}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />} Switch to {theme === "light" ? "dark" : "light"} mode</button>
+                <div className="dse-mobile-more-row">
+                  <label>Format
+                    <select value={exportFormat} onChange={(event) => setExportFormat(event.target.value as ExportFormat)} disabled={exportingPng} aria-label="Export format">
+                      <option value="png">PNG</option>
+                      <option value="jpg">JPG</option>
+                      <option value="webp">WebP</option>
+                    </select>
+                  </label>
+                  <label>Resolution
+                    <select value={exportScale} onChange={(event) => setExportScale(Number(event.target.value) as ExportScale)} disabled={exportingPng} aria-label="Export resolution">
+                      <option value={1}>1x</option>
+                      <option value={2}>2x</option>
+                      <option value={3}>3x</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="button" className="is-primary" onClick={() => { setMobileMoreOpen(false); void downloadDesignPng(); }} disabled={exportingPng || !documentState}><Download size={16} /> {exportingPng ? "Exporting…" : `Export ${exportFormat.toUpperCase()}`}</button>
+                <button type="button" onClick={() => { setMobileMoreOpen(false); setActivePanel("brand"); }}><Palette size={16} /> Brand kit</button>
+                <button type="button" onClick={() => { setMobileMoreOpen(false); setActivePanel("remove-bg"); }}><WandSparkles size={16} /> Remove background</button>
+              </section>
+            </div>
+          )}
+        </>
+      )}
     </main>
   );
 }
