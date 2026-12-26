@@ -1,0 +1,146 @@
+
+.editor-topbar {
+  height: 64px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 20px;
+  flex-shrink: 0;
+
+  background: #11151e;
+  border-bottom: 1px solid #292f3c;
+  color: #e8eaf0;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-logo {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+
+  border-radius: 9px;
+  background: #7658e8;
+  color: white;
+}
+
+.topbar-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.topbar-brand-text strong {
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+.topbar-brand-text span {
+  color: #8f96a8;
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 26px;
+  background: #303644;
+}
+
+.topbar-project {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #d7dbe5;
+  font-size: 11px;
+}
+
+.topbar-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: auto;
+
+  color: #929bad;
+  font-size: 10px;
+}
+
+.save-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #42c98c;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.topbar-icon-button,
+.topbar-settings-button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #9da5b5;
+}
+
+.topbar-icon-button:hover,
+.topbar-settings-button:hover {
+  background: #242a36;
+  color: white;
+}
+
+.topbar-secondary-button,
+.topbar-export-button {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+
+  border: 1px solid #333a49;
+  border-radius: 7px;
+  background: #1b202b;
+  color: #d5d9e4;
+  font-size: 10px;
+}
+
+.topbar-export-button {
+  border-color: #7658e8;
+  background: #7658e8;
+  color: white;
+  font-weight: 600;
+}
+
+.topbar-export-button:hover {
+  background: #896df5;
+}
+
+@media (max-width: 700px) {
+  .topbar-center,
+  .topbar-settings-button {
+    display: none;
+  }
+
+  .editor-topbar {
+    gap: 10px;
+    padding: 0 10px;
+  }
+}

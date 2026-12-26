@@ -1,0 +1,40 @@
+.dse-export-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dse-export-select-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+.dse-export-select {
+  min-height: 37px;
+  max-width: 78px;
+  padding: 0 8px;
+  border: 1px solid var(--dse-border-strong);
+  border-radius: 9px;
+  color: var(--dse-text);
+  background: var(--dse-surface);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dse-export-select:disabled { opacity: .55; cursor: wait; }
+.dse-export-scale { max-width: 62px; }
+.dse-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 760px) {
+  .dse-export-controls { gap: 3px; }
+  .dse-export-select { min-height: 35px; max-width: 65px; padding: 0 5px; font-size: 10px; }
+  .dse-export-scale { max-width: 52px; }
+}

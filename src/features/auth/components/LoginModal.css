@@ -1,0 +1,165 @@
+.auth-modal-overlay {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(3, 4, 10, .76);
+  backdrop-filter: blur(12px);
+}
+
+.auth-modal {
+  position: relative;
+  width: min(100%, 430px);
+  padding: 38px;
+  border: 1px solid #343244;
+  border-radius: 20px;
+  color: #f5f3fc;
+  background: linear-gradient(145deg, #1b1a27, #11121b 72%);
+  box-shadow: 0 30px 100px rgba(0, 0, 0, .6);
+  animation: auth-modal-enter .22s ease-out;
+}
+
+@keyframes auth-modal-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.auth-modal-close {
+  position: absolute;
+  top: 17px;
+  right: 17px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #383746;
+  border-radius: 9px;
+  color: #b8b5c7;
+  background: #22212e;
+  cursor: pointer;
+}
+
+.auth-modal-close:hover {
+  color: white;
+  background: #302e40;
+}
+
+.auth-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: .5px;
+}
+
+.auth-modal-brand > span:last-child > span {
+  color: #a995ff;
+}
+
+.auth-modal-brand-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  color: white;
+  background: linear-gradient(135deg, #9d87ff, #6652d7);
+  font-size: 19px;
+}
+
+.auth-modal-heading {
+  margin: 37px 0 27px;
+}
+
+.auth-modal-kicker {
+  color: #a995ff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.7px;
+}
+
+.auth-modal-heading h2 {
+  margin: 12px 0 10px;
+  font-size: clamp(25px, 6vw, 31px);
+  line-height: 1.15;
+  letter-spacing: -1px;
+}
+
+.auth-modal-heading p {
+  margin: 0;
+  color: #a2a0b0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.auth-google-button {
+  width: 100%;
+  min-height: 51px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px solid #dedee7;
+  border-radius: 10px;
+  color: #191923;
+  background: #f7f7fa;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background .2s, transform .2s;
+}
+
+.auth-google-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: white;
+}
+
+.auth-google-button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.auth-google-icon {
+  color: #4285f4;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.auth-modal-error {
+  margin: 13px 0 0;
+  color: #ff8585;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.auth-modal-secure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 23px;
+  color: #8b89a0;
+  font-size: 10px;
+}
+
+.auth-modal-secure svg {
+  color: #7bd6ae;
+}
+
+.auth-modal-terms {
+  margin: 19px 0 0;
+  color: #777688;
+  font-size: 10px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .auth-modal {
+    padding: 31px 23px 25px;
+    border-radius: 17px;
+  }
+}

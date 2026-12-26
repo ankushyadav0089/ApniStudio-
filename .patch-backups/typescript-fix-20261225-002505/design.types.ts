@@ -1,0 +1,89 @@
+export type TextAlign = "left" | "center" | "right";
+export type TextFillMode = "solid" | "gradient" | "image";
+export type GradientStop = { color: string; position: number };
+export type CanvasBackgroundFill = {
+  type: "solid" | "linear" | "radial";
+  colors: GradientStop[];
+  angle: number;
+};
+export type TextAnimation = "none" | "fade" | "rise" | "pop" | "bounce" | "typewriter" | "slide-left" | "slide-right" | "shift" | "block" | "burst" | "roll" | "blur" | "zoom" | "spread" | "clarify";
+export type TextTransform = "none" | "uppercase" | "lowercase";
+export type DynamicTextType = "page-number" | "current-date" | "project-name";
+
+export type DesignTextLayer = Record<string, unknown> & {
+  id: string;
+  type: "text";
+  name: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+  fontWeight: number;
+  fontStyle: "normal" | "italic";
+  textDecoration: "none" | "underline";
+  textAlign: TextAlign;
+  opacity: number;
+  locked?: boolean;
+  aspectLocked?: boolean;
+  rotation?: number;
+  dynamicType?: DynamicTextType;
+  fillMode?: TextFillMode;
+  gradientStart?: string;
+  gradientEnd?: string;
+  gradientStops?: GradientStop[];
+  gradientAngle?: number;
+  imageFillUrl?: string;
+  outlineEnabled?: boolean;
+  outlineColor?: string;
+  outlineWidth?: number;
+  shadowEnabled?: boolean;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowX?: number;
+  shadowY?: number;
+  glowEnabled?: boolean;
+  glowColor?: string;
+  glowBlur?: number;
+  letterSpacing?: number;
+  lineHeight?: number;
+  textTransform?: TextTransform;
+  animation?: TextAnimation;
+  animationDuration?: number;
+  animationDelay?: number;
+};
+
+export type TextPreset = {
+  label: string;
+  defaultText: string;
+  sizeFactor: number;
+  weight: number;
+  dynamicType?: DynamicTextType;
+};
+
+export type DesignElementLayer = Record<string, unknown> & {
+  id: string;
+  type: "element";
+  name: string;
+  category: string;
+  visual: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  opacity: number;
+  rotation: number;
+  locked: boolean;
+  aspectLocked: boolean;
+  animation?: "float" | "pulse" | "spin" | "shimmer" | "bounce";
+  /** Cloudinary-backed image data for uploaded image layers. */
+  imageUrl?: string;
+  mediaId?: string;
+  imageFit?: "contain" | "cover";
+};

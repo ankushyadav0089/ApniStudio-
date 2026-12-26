@@ -1,0 +1,215 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { DesignElementLayer, EraserStroke } from "../../types/design.types";
+
+type LocalPoint = { x: number; y: number };
+type ActiveStroke = { pointerId: number; stroke: EraserStroke };
+
+type ImageLayerVisualProps = {
+  layer: DesignElementLayer;
+  eraserActive: boolean;
+  brushSize: number;
+  onHistoryTransactionStart: () => void;
+  onHistoryTransactionEnd: () => void;
+  onUpdateEraserStrokes: (id: string, strokes: EraserStroke[]) => void;
+};
+
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+function getLocalPoint(
+  svg: SVGSVGElement,
+  clientX: number,
+  clientY: number,
+  width: number,
+  height: number,
+): LocalPoint | null {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+
+  const point = svg.createSVGPoint();
+  point.x = clientX;
+  point.y = clientY;
+  const local = point.matrixTransform(matrix.inverse());
+
+  return {
+    x: clamp(local.x, 0, width),
+    y: clamp(local.y, 0, height),
+  };
+}
+
+function getStrokePath(stroke: EraserStroke, width: number, height: number) {
+  return stroke.points
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x * width} ${point.y * height}`)
+    .join(" ");
+}
+
+export default function ImageLayerVisual({
+  layer,
+  eraserActive,
+  brushSize,
+  onHistoryTransactionStart,
+  onHistoryTransactionEnd,
+  onUpdateEraserStrokes,
+}: ImageLayerVisualProps) {
+  const [draftStroke, setDraftStroke] = useState<EraserStroke | null>(null);
+  const [cursorPoint, setCursorPoint] = useState<LocalPoint | null>(null);
+  const activeStrokeRef = useRef<ActiveStroke | null>(null);
+  const width = Math.max(1, layer.width);
+  const height = Math.max(1, layer.height);
+  const shortSide = Math.max(1, Math.min(width, height));
+  const savedStrokes: EraserStroke[] = layer.eraserStrokes ?? [];
+  const allStrokes = draftStroke ? [...savedStrokes, draftStroke] : savedStrokes;
+  const hasMask = allStrokes.length > 0;
+  const maskId = `ams-eraser-mask-${layer.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  // Keep ordinary images on the existing <img> path until the eraser is used.
+  // The original Cloudinary URL remains unchanged; only the project layer stores the mask.
+  if (!eraserActive && !hasMask) {
+    return (
+      <img
+        className="dse-element-image"
+        src={layer.imageUrl ?? ""}
+        alt={layer.label || layer.name}
+        draggable={false}
+        style={{ objectFit: layer.imageFit ?? "contain" }}
+      />
+    );
+  }
+
+  const readPoint = (event: ReactPointerEvent<SVGSVGElement>) =>
+    getLocalPoint(event.currentTarget, event.clientX, event.clientY, width, height);
+
+  const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!eraserActive || event.button !== 0 || layer.locked || activeStrokeRef.current) return;
+    const point = readPoint(event);
+    if (!point) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const stroke: EraserStroke = {
+      points: [{ x: point.x / width, y: point.y / height }],
+      size: clamp(brushSize, 4, 180) / shortSide,
+    };
+    activeStrokeRef.current = { pointerId: event.pointerId, stroke };
+    setDraftStroke(stroke);
+    setCursorPoint(point);
+    onHistoryTransactionStart();
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!eraserActive) return;
+    event.stopPropagation();
+    const point = readPoint(event);
+    if (!point) return;
+    setCursorPoint(point);
+
+    const active = activeStrokeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+
+    const previous = active.stroke.points[active.stroke.points.length - 1];
+    const previousX = previous.x * width;
+    const previousY = previous.y * height;
+    if (Math.hypot(point.x - previousX, point.y - previousY) < 1.25) return;
+
+    const nextStroke: EraserStroke = {
+      ...active.stroke,
+      points: [...active.stroke.points, { x: point.x / width, y: point.y / height }],
+    };
+    activeStrokeRef.current = { ...active, stroke: nextStroke };
+    setDraftStroke(nextStroke);
+  };
+
+  const finishStroke = (event: ReactPointerEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const active = activeStrokeRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+
+    activeStrokeRef.current = null;
+    setDraftStroke(null);
+    setCursorPoint(null);
+    onUpdateEraserStrokes(layer.id, [...savedStrokes, active.stroke]);
+    onHistoryTransactionEnd();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (!activeStrokeRef.current) setCursorPoint(null);
+  };
+
+  return (
+    <svg
+      className={`dse-image-layer-svg${eraserActive ? " is-eraser-active" : ""}`}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={layer.label || layer.name}
+      onPointerDown={eraserActive ? handlePointerDown : undefined}
+      onPointerMove={eraserActive ? handlePointerMove : undefined}
+      onPointerUp={eraserActive ? finishStroke : undefined}
+      onPointerCancel={eraserActive ? finishStroke : undefined}
+      onPointerLeave={eraserActive ? handlePointerLeave : undefined}
+    >
+      {hasMask && (
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
+            <rect x="0" y="0" width={width} height={height} fill="white" />
+            {allStrokes.map((stroke, index) => {
+              const strokeWidth = Math.max(1, stroke.size * shortSide);
+              if (stroke.points.length === 1) {
+                const point = stroke.points[0];
+                return (
+                  <circle
+                    key={`eraser-dot-${index}`}
+                    cx={point.x * width}
+                    cy={point.y * height}
+                    r={strokeWidth / 2}
+                    fill="black"
+                  />
+                );
+              }
+              return (
+                <path
+                  key={`eraser-path-${index}`}
+                  d={getStrokePath(stroke, width, height)}
+                  fill="none"
+                  stroke="black"
+                  strokeWidth={strokeWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              );
+            })}
+          </mask>
+        </defs>
+      )}
+
+      <image
+        href={layer.imageUrl ?? ""}
+        x="0"
+        y="0"
+        width={width}
+        height={height}
+        preserveAspectRatio={layer.imageFit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}
+        mask={hasMask ? `url(#${maskId})` : undefined}
+        pointerEvents="none"
+      />
+
+      {eraserActive && (
+        <>
+          <rect className="dse-image-eraser-hit-area" x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all" />
+          {cursorPoint && (
+            <g className="dse-image-eraser-preview" pointerEvents="none">
+              <circle cx={cursorPoint.x} cy={cursorPoint.y} r={clamp(brushSize, 4, 180) / 2} fill="rgba(255,255,255,.12)" stroke="#111827" strokeWidth="2" />
+              <circle cx={cursorPoint.x} cy={cursorPoint.y} r={clamp(brushSize, 4, 180) / 2} fill="none" stroke="#FFFFFF" strokeWidth="1" strokeDasharray="3 3" />
+            </g>
+          )}
+        </>
+      )}
+    </svg>
+  );
+}
