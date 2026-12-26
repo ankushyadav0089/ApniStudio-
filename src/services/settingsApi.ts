@@ -1,6 +1,8 @@
 import { authClient } from "./authClient";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://apnimotionstudiobackend.onrender.com/api"
+).replace(/\/+$/, "");
 
 export type UserSettings = {
   ownerId: string;

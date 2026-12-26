@@ -1400,6 +1400,7 @@
   background: var(--dse-surface);
   box-shadow: 0 3px 12px rgba(24, 34, 53, .04);
 }
+.dse-mobile-context-stack:empty { display: none; }
 .dse-mobile-context-toolbar {
   width: 100%;
   min-width: 0;
@@ -1857,6 +1858,13 @@
 
 /* Tablets (768-1024px): comfortable touch targets, no desktop layout change. */
 @media (min-width: 768px) and (max-width: 1024px) {
+  .dse-mobile-topbar { padding-right: 16px; padding-left: 16px; }
+  .dse-mobile-topbar-btn { width: 42px; height: 42px; flex-basis: 42px; }
+  .dse-mobile-context-toolbar { padding-right: 16px; padding-left: 16px; }
+  .dse-mobile-bottom-toolbar { padding-right: 16px; padding-left: 16px; }
+  .dse-mobile-bottom-toolbar button span { font-size: 10px; }
+  .dse-editor-page.is-mobile-editor .dse-context-sidebar { right: 0; left: 0; width: 100%; max-width: 620px; margin: 0 auto; }
+  .dse-mobile-more-panel { top: calc(68px + env(safe-area-inset-top, 0px)); }
   .dse-context-toolbar-wrap { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
   .dse-context-toolbar { flex: 0 0 auto; max-width: none; }
   .dse-sidebar-heading > button,

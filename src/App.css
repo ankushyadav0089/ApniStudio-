@@ -28,8 +28,8 @@ body {
   overflow: hidden;
 }
 
-/* Phones: the editor supplies its own viewport-sized layout. */
-@media (max-width: 767px) {
+/* Phones and tablets: the app supplies its own viewport-sized layout. */
+@media (max-width: 1024px) {
   html,
   body {
     width: 100%;

@@ -173,10 +173,10 @@ function cloneDesignDocument(document: DesignDocument): DesignDocument {
 
 function useIsMobileEditor() {
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches,
+    typeof window !== "undefined" && window.matchMedia("(max-width: 1024px)").matches,
   );
   useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
+    const query = window.matchMedia("(max-width: 1024px)");
     const update = () => setIsMobile(query.matches);
     update();
     query.addEventListener?.("change", update);
