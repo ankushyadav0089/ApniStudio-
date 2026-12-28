@@ -65,10 +65,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return result as T;
 }
 
+export type MediaUploadStage = "preparing" | "uploading" | "saving";
+export type MediaUploadTransferProgress = {
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+};
+
 function uploadToCloudinary(
   signed: SignedUpload,
   file: File,
   onProgress?: (percent: number) => void,
+  onTransferProgress?: (progress: MediaUploadTransferProgress) => void,
 ): Promise<CloudinaryUploadResult> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -84,8 +92,14 @@ function uploadToCloudinary(
     const xhr = new XMLHttpRequest();
     xhr.open("POST", signed.uploadUrl);
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && onProgress) {
-        onProgress(Math.round((event.loaded / event.total) * 100));
+      if (event.lengthComputable) {
+        const percent = Math.round((event.loaded / event.total) * 100);
+        onProgress?.(percent);
+        onTransferProgress?.({
+          percent,
+          loadedBytes: event.loaded,
+          totalBytes: event.total,
+        });
       }
     };
     xhr.onerror = () => reject(new Error("Network error while uploading to Cloudinary."));
@@ -114,7 +128,13 @@ export const mediaApi = {
     return result.assets;
   },
 
-  async uploadImage(file: File, onProgress?: (percent: number) => void): Promise<StudioMediaAsset> {
+  async uploadImage(
+    file: File,
+    onProgress?: (percent: number) => void,
+    onStage?: (stage: MediaUploadStage) => void,
+    onTransferProgress?: (progress: MediaUploadTransferProgress) => void,
+  ): Promise<StudioMediaAsset> {
+    onStage?.("preparing");
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
     if (!allowedTypes.includes(file.type)) {
       throw new Error("Use JPG, PNG, WebP, GIF or AVIF images.");
@@ -128,7 +148,9 @@ export const mediaApi = {
       body: JSON.stringify({ fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
     });
 
-    const uploaded = await uploadToCloudinary(signed.upload, file, onProgress);
+    onStage?.("uploading");
+    const uploaded = await uploadToCloudinary(signed.upload, file, onProgress, onTransferProgress);
+    onStage?.("saving");
     const completed = await request<ApiEnvelope<{ asset: StudioMediaAsset }>>("/media/complete", {
       method: "POST",
       body: JSON.stringify({
@@ -137,6 +159,7 @@ export const mediaApi = {
         originalFilename: file.name,
       }),
     });
+    onProgress?.(100);
     return completed.asset;
   },
 

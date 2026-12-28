@@ -1872,3 +1872,18 @@
   .dse-rotation-handle { width: 32px; height: 32px; }
   .dse-resize-handle { width: 14px; height: 14px; }
 }
+
+/* APNI_IMPORT_PROGRESS_V2 — detailed batch upload status */
+.dse-media-progress-card { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--dse-accent-border); border-radius: 10px; background: var(--dse-accent-soft); text-align: left; }
+.dse-media-progress-heading { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.dse-media-progress-spinner { width: 15px; height: 15px; flex: 0 0 15px; border: 2px solid var(--dse-accent-border); border-top-color: var(--dse-accent-strong); border-radius: 50%; animation: dse-media-progress-spin .75s linear infinite; }
+.dse-media-progress-heading-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.dse-media-progress-heading-copy > strong { color: var(--dse-text); font-size: 10px; font-weight: 850; }
+.dse-media-progress-heading-copy > small { overflow: hidden; color: var(--dse-muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.dse-media-progress-heading > b { color: var(--dse-accent-strong); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dse-media-progress-card .dse-media-progress { height: 7px; }
+.dse-media-progress-stats,
+.dse-media-progress-footnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dse-muted); font-size: 8px; font-variant-numeric: tabular-nums; }
+.dse-media-progress-footnote { padding-top: 6px; border-top: 1px solid var(--dse-accent-border); }
+@keyframes dse-media-progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dse-media-progress-spinner { animation-duration: 2s; } }

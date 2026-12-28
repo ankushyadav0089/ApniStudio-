@@ -61,7 +61,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { projectsApi, type StudioProject } from "../../services/projectsApi";
-import { mediaApi, type StudioMediaAsset } from "../../services/mediaApi";
+import { mediaApi, type MediaUploadStage, type StudioMediaAsset } from "../../services/mediaApi";
 import BackgroundRemoverPanel from "../../features/editor/components/BackgroundRemover/BackgroundRemoverPanel";
 import DesignCanvas from "../../features/editor/components/DesignCanvas/DesignCanvas";
 import type { CanvasBackgroundFill, DesignTextLayer, DesignElementLayer, TextPreset, TextFillMode, GradientStop, DrawingTool, DrawingLayerInput, CropInsets } from "../../features/editor/types/design.types";
@@ -96,6 +96,33 @@ type DesignDocument = Record<string, unknown> & {
 
 type SaveStatus = "loading" | "saved" | "saving" | "unsaved" | "error";
 type EditorPanel = "text" | "elements" | "uploads" | "remove-bg" | "brand" | "layers" | "fill" | "effects" | "animate" | "position" | "canvas" | "tools" | null;
+
+type MediaUploadDetails = {
+  fileName: string;
+  currentFile: number;
+  totalFiles: number;
+  stage: MediaUploadStage;
+  progress: number;
+  elapsedMs: number;
+  remainingMs: number | null;
+  speedBytesPerSecond: number;
+  processedBytes: number;
+  totalBytes: number;
+};
+
+function formatTransferSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatTransferDuration(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
 
 function createDocument(project: StudioProject): DesignDocument {
   return {
@@ -217,6 +244,7 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaUploading, setMediaUploading] = useState(false);
   const [mediaUploadProgress, setMediaUploadProgress] = useState(0);
+  const [mediaUploadDetails, setMediaUploadDetails] = useState<MediaUploadDetails | null>(null);
   const [mediaMessage, setMediaMessage] = useState("");
   const [mediaSearch, setMediaSearch] = useState("");
   const mediaUploadInputRef = useRef<HTMLInputElement>(null);
@@ -972,15 +1000,75 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
     event.target.value = "";
     if (files.length === 0 || mediaUploading) return;
 
+    const startedAt = Date.now();
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    let settledBytes = 0;
+    let activeFileLoadedBytes = 0;
+    let activeFileName = files[0]?.name ?? "Preparing files";
+    let activeFileIndex = 0;
+    let activeStage: MediaUploadStage = "preparing";
+    const refreshUploadDetails = () => {
+      const elapsedMs = Date.now() - startedAt;
+      const processedBytes = Math.min(totalBytes, settledBytes + activeFileLoadedBytes);
+      const progress = totalBytes > 0 ? Math.floor((processedBytes / totalBytes) * 100) : 0;
+      const speedBytesPerSecond = elapsedMs > 0 ? processedBytes / (elapsedMs / 1000) : 0;
+      const remainingMs = speedBytesPerSecond > 0
+        ? Math.max(0, ((totalBytes - processedBytes) / speedBytesPerSecond) * 1000)
+        : null;
+      setMediaUploadProgress(Math.min(99, progress));
+      setMediaUploadDetails({
+        fileName: activeFileName,
+        currentFile: activeFileIndex + 1,
+        totalFiles: files.length,
+        stage: activeStage,
+        progress: Math.min(99, progress),
+        elapsedMs,
+        remainingMs,
+        speedBytesPerSecond,
+        processedBytes,
+        totalBytes,
+      });
+    };
+
     setMediaUploading(true);
     setMediaMessage("");
     setMediaUploadProgress(0);
+    setMediaUploadDetails({
+      fileName: activeFileName,
+      currentFile: 1,
+      totalFiles: files.length,
+      stage: activeStage,
+      progress: 0,
+      elapsedMs: 0,
+      remainingMs: null,
+      speedBytesPerSecond: 0,
+      processedBytes: 0,
+      totalBytes,
+    });
     let uploadedCount = 0;
     const failures: string[] = [];
 
-    for (const file of files) {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      if (!file) continue;
+      activeFileName = file.name;
+      activeFileIndex = index;
+      activeFileLoadedBytes = 0;
+      activeStage = "preparing";
+      refreshUploadDetails();
       try {
-        const asset = await mediaApi.uploadImage(file, setMediaUploadProgress);
+        const asset = await mediaApi.uploadImage(
+          file,
+          undefined,
+          (stage) => {
+            activeStage = stage;
+            refreshUploadDetails();
+          },
+          (transfer) => {
+            activeFileLoadedBytes = transfer.loadedBytes;
+            refreshUploadDetails();
+          },
+        );
         setMediaAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
         if (replaceImageTargetRef.current) {
           const targetId = replaceImageTargetRef.current;
@@ -1002,14 +1090,19 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
       } catch (uploadError) {
         failures.push(`${file.name}: ${uploadError instanceof Error ? uploadError.message : "Upload failed"}`);
       }
+      settledBytes += file.size;
+      activeFileLoadedBytes = 0;
+      refreshUploadDetails();
     }
 
+    const elapsedText = formatTransferDuration(Date.now() - startedAt);
     setMediaUploading(false);
     setMediaUploadProgress(0);
+    setMediaUploadDetails(null);
     if (failures.length > 0) {
-      setMediaMessage(`${uploadedCount} uploaded. ${failures.join(" · ")}`);
+      setMediaMessage(`${uploadedCount} uploaded. ${failures.length} failed. Completed in ${elapsedText}. ${failures.join(" · ")}`);
     } else {
-      setMediaMessage(`${uploadedCount} image${uploadedCount === 1 ? "" : "s"} uploaded to your private library.`);
+      setMediaMessage(`${uploadedCount} image${uploadedCount === 1 ? "" : "s"} uploaded to your private library in ${elapsedText}.`);
     }
   };
 
@@ -2759,8 +2852,31 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
                   <button type="button" onClick={() => mediaUploadInputRef.current?.click()} disabled={mediaUploading}>
                     <Upload size={14} /> {mediaUploading ? "Uploading…" : "Choose images"}
                   </button>
-                  {mediaUploading && <div className="dse-media-progress"><span style={{ width: `${mediaUploadProgress}%` }} /></div>}
-                  {mediaUploading && <small>{mediaUploadProgress}% uploaded</small>}
+                  {mediaUploading && mediaUploadDetails && (
+                    <div className="dse-media-progress-card" role="status" aria-live="polite">
+                      <div className="dse-media-progress-heading">
+                        <span className="dse-media-progress-spinner" aria-hidden="true" />
+                        <div className="dse-media-progress-heading-copy">
+                          <strong>
+                            {mediaUploadDetails.stage === "preparing" ? "Preparing upload…" : mediaUploadDetails.stage === "uploading" ? "Uploading to secure storage…" : "Saving to your library…"}
+                          </strong>
+                          <small title={mediaUploadDetails.fileName}>{mediaUploadDetails.fileName} · File {mediaUploadDetails.currentFile} of {mediaUploadDetails.totalFiles}</small>
+                        </div>
+                        <b>{mediaUploadDetails.progress}%</b>
+                      </div>
+                      <div className="dse-media-progress" aria-label={`Batch progress ${mediaUploadDetails.progress}%`}>
+                        <span style={{ width: `${mediaUploadProgress}%` }} />
+                      </div>
+                      <div className="dse-media-progress-stats">
+                        <span>Elapsed: {formatTransferDuration(mediaUploadDetails.elapsedMs)}</span>
+                        <span>{mediaUploadDetails.stage === "saving" ? "Finishing current file…" : mediaUploadDetails.remainingMs === null ? "Calculating time left…" : `About ${formatTransferDuration(mediaUploadDetails.remainingMs)} left`}</span>
+                      </div>
+                      <div className="dse-media-progress-footnote">
+                        <span>{formatTransferSize(mediaUploadDetails.processedBytes)} / {formatTransferSize(mediaUploadDetails.totalBytes)} processed</span>
+                        <span>{mediaUploadDetails.speedBytesPerSecond > 0 ? `${formatTransferSize(mediaUploadDetails.speedBytesPerSecond)}/s avg.` : "Measuring speed…"}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {mediaMessage && <div className="dse-media-message" role="status">{mediaMessage}</div>}
                 <div className="dse-media-library-heading">
