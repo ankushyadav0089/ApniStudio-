@@ -74,6 +74,7 @@ import { exportDesignArtboard } from "../../features/editor/utils/exportDesignPn
 import type { ExportFormat, ExportScale } from "../../features/editor/export/types";
 import "./EditorPage.css";
 import "./ExportEngine.css";
+import VideoEditorWorkspace from "../../features/video/VideoEditorWorkspace";
 
 type EditorPageProps = {
   projectId: string;
@@ -1907,6 +1908,11 @@ export default function EditorPage({ projectId, onBack }: EditorPageProps) {
   }
 
   if (!project) return null;
+
+  // APNI_VIDEO_STUDIO_MVP_V1: Video projects use their own timeline workspace.
+  if (project.projectType === "video") {
+    return <VideoEditorWorkspace project={project} onBack={onBack} />;
+  }
 
   if (project.projectType !== "design") {
     return (

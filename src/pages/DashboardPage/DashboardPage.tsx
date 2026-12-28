@@ -298,6 +298,11 @@ export default function DashboardPage() {
       setProjects((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setModalOpen(false);
       setProjectName("");
+      if (created.projectType === "video") {
+        // APNI_VIDEO_STUDIO_MVP_V1: Open newly created video projects directly in Video Studio.
+        window.history.pushState({}, "", `/editor/${encodeURIComponent(created.id)}`);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
       showNotice("Project saved to your Neon workspace.");
     } catch (error) {
       console.error("Create project failed:", error);
